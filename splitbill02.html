@@ -1,0 +1,719 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>HPD KRIM - Smart Receipt & Bill Splitter</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- Tesseract.js OCR -->
+    <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+    <style>
+        .custom-scrollbar::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-track {
+            background: #f1f5f9;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 4px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 antialiased min-h-screen pb-12">
+
+    <!-- Header -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+            <div class="flex items-center gap-3">
+                <div class="bg-indigo-600 text-white p-2 rounded-xl">
+                    <i data-lucide="receipt" class="w-6 h-6"></i>
+                </div>
+                <div>
+                    <h1 class="font-bold text-lg leading-none text-slate-900">HPD KRIM</h1>
+                    <p class="text-xs text-slate-500 font-medium">Smart Receipt & Bill Splitter</p>
+                </div>
+            </div>
+            <button onclick="resetAllData()" class="flex items-center gap-1.5 text-xs font-semibold text-rose-600 hover:text-rose-700 bg-rose-50 hover:bg-rose-100 px-3 py-1.5 rounded-lg transition">
+                <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i> Clear All
+            </button>
+        </div>
+    </header>
+
+    <!-- Main Content Grid -->
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-6">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
+            
+            <!-- LEFT COLUMN: Inputs (7 Cols) -->
+            <div class="lg:col-span-7 space-y-6">
+
+                <!-- Receipt Image OCR Zone -->
+                <section class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200/80">
+                    <div class="flex items-center justify-between mb-3">
+                        <h2 class="text-base font-bold text-slate-900 flex items-center gap-2">
+                            <i data-lucide="scan" class="w-5 h-5 text-indigo-600"></i> Scan Receipt Image
+                        </h2>
+                        <span class="text-xs bg-indigo-50 text-indigo-700 font-semibold px-2.5 py-1 rounded-full">Tesseract OCR</span>
+                    </div>
+                    
+                    <div id="drop-zone" class="border-2 border-dashed border-indigo-200 hover:border-indigo-400 bg-indigo-50/30 hover:bg-indigo-50/60 rounded-xl p-5 text-center cursor-pointer transition relative group">
+                        <input type="file" id="receipt-input" accept="image/*" class="hidden" onchange="handleImageUpload(event)">
+                        <div class="flex flex-col items-center justify-center gap-2">
+                            <div class="w-10 h-10 rounded-full bg-indigo-100 text-indigo-600 flex items-center justify-center group-hover:scale-110 transition">
+                                <i data-lucide="upload-cloud" class="w-5 h-5"></i>
+                            </div>
+                            <div>
+                                <p class="text-sm font-semibold text-slate-700">Click or drag & drop receipt photo here</p>
+                                <p class="text-xs text-slate-400">PNG, JPG, WEBP formats supported</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- OCR Progress Loader -->
+                    <div id="ocr-loader" class="hidden mt-4 bg-slate-50 border border-slate-200 rounded-xl p-4">
+                        <div class="flex items-center justify-between mb-2">
+                            <span id="ocr-status-text" class="text-xs font-semibold text-indigo-700 flex items-center gap-2">
+                                <i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i> Reading image...
+                            </span>
+                            <span id="ocr-progress-num" class="text-xs font-bold text-slate-600">0%</span>
+                        </div>
+                        <div class="w-full bg-slate-200 h-2 rounded-full overflow-hidden">
+                            <div id="ocr-progress-bar" class="bg-indigo-600 h-full transition-all duration-300 w-0"></div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- People Management -->
+                <section class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200/80">
+                    <div class="flex items-center justify-between mb-4">
+                        <h2 class="text-base font-bold text-slate-900 flex items-center gap-2">
+                            <i data-lucide="users" class="w-5 h-5 text-indigo-600"></i> Participants (<span id="people-count">0</span>)
+                        </h2>
+                    </div>
+
+                    <!-- Add Person Form -->
+                    <div class="flex gap-2 mb-4">
+                        <input type="text" id="person-name-input" placeholder="Enter name (e.g., Alice)" onkeydown="if(event.key==='Enter') addPerson()" class="flex-1 px-3.5 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition">
+                        <button onclick="addPerson()" class="bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm px-4 py-2 rounded-xl transition flex items-center gap-1.5 shadow-sm shadow-indigo-200">
+                            <i data-lucide="user-plus" class="w-4 h-4"></i> Add
+                        </button>
+                    </div>
+
+                    <!-- People Badges List -->
+                    <div id="people-list" class="flex flex-wrap gap-2 min-h-[36px] items-center">
+                        <!-- Dynamic content -->
+                    </div>
+                </section>
+
+                <!-- Items & Assignment Table -->
+                <section class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200/80">
+                    <div class="flex items-center justify-between mb-4">
+                        <h2 class="text-base font-bold text-slate-900 flex items-center gap-2">
+                            <i data-lucide="shopping-bag" class="w-5 h-5 text-indigo-600"></i> Itemized List
+                        </h2>
+                        <button onclick="addItem()" class="text-xs font-semibold text-indigo-600 hover:text-indigo-700 bg-indigo-50 hover:bg-indigo-100 px-3 py-1.5 rounded-lg transition flex items-center gap-1">
+                            <i data-lucide="plus" class="w-3.5 h-3.5"></i> Add Item
+                        </button>
+                    </div>
+
+                    <div class="overflow-x-auto custom-scrollbar">
+                        <table class="w-full text-left text-sm">
+                            <thead>
+                                <tr class="text-xs font-bold text-slate-400 uppercase border-b border-slate-100">
+                                    <th class="pb-2.5 min-w-[160px]">Item Name</th>
+                                    <th class="pb-2.5 w-16">Qty</th>
+                                    <th class="pb-2.5 w-24">Price (Rp)</th>
+                                    <th class="pb-2.5 min-w-[180px]">Assigned To</th>
+                                    <th class="pb-2.5 w-8"></th>
+                                </tr>
+                            </thead>
+                            <tbody id="items-table-body" class="divide-y divide-slate-100">
+                                <!-- Dynamic item rows -->
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+
+                <!-- Additional Fees & Adjustments -->
+                <section class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200/80">
+                    <h2 class="text-base font-bold text-slate-900 mb-4 flex items-center gap-2">
+                        <i data-lucide="sliders" class="w-5 h-5 text-indigo-600"></i> Fees, Tax & Discounts
+                    </h2>
+                    
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                        <!-- Service Charge -->
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-500 mb-1.5">Service Charge</label>
+                            <div class="flex rounded-xl overflow-hidden border border-slate-200 focus-within:ring-2 focus-within:ring-indigo-500/20 focus-within:border-indigo-500">
+                                <input type="number" id="service-input" value="0" step="0.01" min="0" oninput="calculateBill()" class="w-full px-3 py-2 text-sm font-semibold bg-slate-50 focus:bg-white focus:outline-none">
+                                <button onclick="toggleFeeMode('service')" id="service-type-btn" class="bg-slate-100 px-3 text-xs font-bold text-slate-600 hover:bg-slate-200 transition border-l border-slate-200">%</button>
+                            </div>
+                        </div>
+
+                        <!-- Tax -->
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-500 mb-1.5">Tax Rate</label>
+                            <div class="flex rounded-xl overflow-hidden border border-slate-200 focus-within:ring-2 focus-within:ring-indigo-500/20 focus-within:border-indigo-500">
+                                <input type="number" id="tax-input" value="10" step="0.01" min="0" oninput="calculateBill()" class="w-full px-3 py-2 text-sm font-semibold bg-slate-50 focus:bg-white focus:outline-none">
+                                <button onclick="toggleFeeMode('tax')" id="tax-type-btn" class="bg-slate-100 px-3 text-xs font-bold text-slate-600 hover:bg-slate-200 transition border-l border-slate-200">%</button>
+                            </div>
+                        </div>
+
+                        <!-- Discount -->
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-500 mb-1.5">Discount</label>
+                            <div class="flex rounded-xl overflow-hidden border border-slate-200 focus-within:ring-2 focus-within:ring-indigo-500/20 focus-within:border-indigo-500">
+                                <input type="number" id="discount-input" value="0" step="0.01" min="0" oninput="calculateBill()" class="w-full px-3 py-2 text-sm font-semibold bg-slate-50 focus:bg-white focus:outline-none">
+                                <button onclick="toggleFeeMode('discount')" id="discount-type-btn" class="bg-slate-100 px-3 text-xs font-bold text-slate-600 hover:bg-slate-200 transition border-l border-slate-200">Rp</button>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+            </div>
+
+            <!-- RIGHT COLUMN: Real-time Breakdown (5 Cols) -->
+            <div class="lg:col-span-5 space-y-6">
+
+                <!-- Grand Total Summary Card -->
+                <section class="bg-slate-900 text-white rounded-2xl p-6 shadow-xl relative overflow-hidden">
+                    <div class="absolute -right-6 -bottom-6 w-32 h-32 bg-indigo-500/10 rounded-full blur-2xl pointer-events-none"></div>
+                    
+                    <h2 class="text-xs uppercase tracking-wider font-bold text-slate-400 mb-4">Total Summary</h2>
+
+                    <div class="space-y-3 text-sm">
+                        <div class="flex justify-between text-slate-300">
+                            <span>Items Subtotal</span>
+                            <span id="summary-subtotal" class="font-semibold text-white">Rp 0</span>
+                        </div>
+                        <div class="flex justify-between text-slate-300">
+                            <span>Service Fee</span>
+                            <span id="summary-service" class="font-semibold text-white">Rp 0</span>
+                        </div>
+                        <div class="flex justify-between text-slate-300">
+                            <span>Tax</span>
+                            <span id="summary-tax" class="font-semibold text-white">Rp 0</span>
+                        </div>
+                        <div class="flex justify-between text-emerald-400">
+                            <span>Discount</span>
+                            <span id="summary-discount" class="font-semibold">-Rp 0</span>
+                        </div>
+                        <div class="border-t border-slate-800 pt-3 mt-3 flex justify-between items-baseline">
+                            <span class="text-base font-bold text-white">Grand Total</span>
+                            <span id="summary-grandtotal" class="text-2xl font-black text-indigo-400">Rp 0</span>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Per-Person Individual Breakdown Cards -->
+                <section>
+                    <div class="flex items-center justify-between mb-3">
+                        <h2 class="text-base font-bold text-slate-900 flex items-center gap-2">
+                            <i data-lucide="pie-chart" class="w-5 h-5 text-indigo-600"></i> Individual Shares
+                        </h2>
+                        <button onclick="copyFullSummary()" class="text-xs font-semibold text-indigo-600 hover:text-indigo-700 bg-indigo-50 hover:bg-indigo-100 px-3 py-1.5 rounded-lg transition flex items-center gap-1">
+                            <i data-lucide="copy" class="w-3.5 h-3.5"></i> Copy Summary
+                        </button>
+                    </div>
+
+                    <div id="breakdown-list" class="space-y-4">
+                        <!-- Dynamic per-person cards -->
+                    </div>
+                </section>
+
+            </div>
+
+        </div>
+    </main>
+
+    <!-- Application Script -->
+    <script>
+        // --- APP STATE ---
+        const PALETTE = [
+            { bg: 'bg-indigo-100', text: 'text-indigo-700', border: 'border-indigo-200' },
+            { bg: 'bg-emerald-100', text: 'text-emerald-700', border: 'border-emerald-200' },
+            { bg: 'bg-amber-100', text: 'text-amber-700', border: 'border-amber-200' },
+            { bg: 'bg-rose-100', text: 'text-rose-700', border: 'border-rose-200' },
+            { bg: 'bg-purple-100', text: 'text-purple-700', border: 'border-purple-200' },
+            { bg: 'bg-cyan-100', text: 'text-cyan-700', border: 'border-cyan-200' }
+        ];
+
+        let people = []; // { id, name, color }
+        let items = [];  // { id, name, qty, price, assignedTo: [personId] }
+        
+        let feeTypes = {
+            service: 'percent', // 'percent' or 'fixed'
+            tax: 'percent',
+            discount: 'fixed'
+        };
+
+        // --- INITIALIZATION ---
+        document.addEventListener('DOMContentLoaded', () => {
+            // Seed initial sample data
+            addPerson('Alice');
+            addPerson('Bob');
+
+            items = [
+                { id: generateId(), name: 'Nasi Goreng', qty: 2, price: 25000, assignedTo: [people[0].id] },
+                { id: generateId(), name: 'Kentang Goreng', qty: 1, price: 18000, assignedTo: [people[0].id, people[1].id] },
+                { id: generateId(), name: 'Es Teh Manis', qty: 1, price: 8000, assignedTo: [people[1].id] }
+            ];
+
+            setupDragAndDrop();
+            renderAll();
+            lucide.createIcons();
+        });
+
+        function generateId() {
+            return Math.random().toString(36).substring(2, 9);
+        }
+
+        // --- PEOPLE MANAGEMENT ---
+        function addPerson(customName = null) {
+            const input = document.getElementById('person-name-input');
+            const name = customName || input.value.trim();
+
+            if (!name) return;
+
+            const color = PALETTE[people.length % PALETTE.length];
+            const newPerson = { id: generateId(), name, color };
+            people.push(newPerson);
+
+            if (!customName) input.value = '';
+            
+            renderPeople();
+            renderItemsTable();
+            calculateBill();
+        }
+
+        function removePerson(id) {
+            people = people.filter(p => p.id !== id);
+            // Clean up assignments
+            items.forEach(item => {
+                item.assignedTo = item.assignedTo.filter(pId => pId !== id);
+            });
+
+            renderPeople();
+            renderItemsTable();
+            calculateBill();
+        }
+
+        function renderPeople() {
+            const list = document.getElementById('people-list');
+            document.getElementById('people-count').innerText = people.length;
+
+            list.innerHTML = people.map(p => `
+                <div class="flex items-center gap-1.5 ${p.color.bg} ${p.color.text} ${p.color.border} border px-3 py-1 rounded-full text-xs font-semibold shadow-sm">
+                    <span>${escapeHtml(p.name)}</span>
+                    <button onclick="removePerson('${p.id}')" class="hover:opacity-70 transition ml-0.5">
+                        <i data-lucide="x" class="w-3.5 h-3.5"></i>
+                    </button>
+                </div>
+            `).join('');
+
+            lucide.createIcons();
+        }
+
+        // --- ITEM MANAGEMENT ---
+        function addItem(name = '', qty = 1, price = 0) {
+            items.push({
+                id: generateId(),
+                name: name || `Item #${items.length + 1}`,
+                qty: qty,
+                price: price,
+                assignedTo: people.map(p => p.id) // Default assign to everyone
+            });
+
+            renderItemsTable();
+            calculateBill();
+        }
+
+        function removeItem(id) {
+            items = items.filter(item => item.id !== id);
+            renderItemsTable();
+            calculateBill();
+        }
+
+        function updateItemField(id, field, value) {
+            const item = items.find(i => i.id === id);
+            if (!item) return;
+
+            if (field === 'qty') item.qty = Math.max(1, parseInt(value) || 1);
+            else if (field === 'price') item.price = Math.max(0, parseFloat(value) || 0);
+            else if (field === 'name') item.name = value;
+
+            calculateBill();
+        }
+
+        function toggleAssignment(itemId, personId) {
+            const item = items.find(i => i.id === itemId);
+            if (!item) return;
+
+            if (item.assignedTo.includes(personId)) {
+                item.assignedTo = item.assignedTo.filter(id => id !== personId);
+            } else {
+                item.assignedTo.push(personId);
+            }
+
+            renderItemsTable();
+            calculateBill();
+        }
+
+        function renderItemsTable() {
+            const tbody = document.getElementById('items-table-body');
+            
+            if (items.length === 0) {
+                tbody.innerHTML = `
+                    <tr>
+                        <td colspan="5" class="py-8 text-center text-slate-400 text-xs">
+                            No items added yet. Scan a check image or click "Add Item" above.
+                        </td>
+                    </tr>
+                `;
+                return;
+            }
+
+            tbody.innerHTML = items.map(item => `
+                <tr class="group hover:bg-slate-50/80 transition">
+                    <td class="py-2.5 pr-2">
+                        <input type="text" value="${escapeHtml(item.name)}" onchange="updateItemField('${item.id}', 'name', this.value)" class="w-full bg-transparent font-medium text-slate-800 focus:bg-white focus:outline-none focus:ring-1 focus:ring-indigo-500 rounded px-1.5 py-1">
+                    </td>
+                    <td class="py-2.5 pr-2">
+                        <input type="number" value="${item.qty}" min="1" onchange="updateItemField('${item.id}', 'qty', this.value)" class="w-full bg-transparent font-medium text-slate-800 focus:bg-white focus:outline-none focus:ring-1 focus:ring-indigo-500 rounded px-1 py-1">
+                    </td>
+                    <td class="py-2.5 pr-2">
+                        <input type="number" value="${item.price}" step="500" min="0" onchange="updateItemField('${item.id}', 'price', this.value)" class="w-full bg-transparent font-medium text-slate-800 focus:bg-white focus:outline-none focus:ring-1 focus:ring-indigo-500 rounded px-1 py-1">
+                    </td>
+                    <td class="py-2.5 pr-2">
+                        <div class="flex flex-wrap gap-1">
+                            ${people.map(p => {
+                                const isAssigned = item.assignedTo.includes(p.id);
+                                return `
+                                    <button onclick="toggleAssignment('${item.id}', '${p.id}')" class="px-2 py-0.5 rounded-md text-xs font-semibold border transition ${isAssigned ? `${p.color.bg} ${p.color.text} ${p.color.border}` : 'bg-slate-100 text-slate-400 border-slate-200 opacity-60 hover:opacity-100'}">
+                                        ${escapeHtml(p.name)}
+                                    </button>
+                                `;
+                            }).join('')}
+                        </div>
+                    </td>
+                    <td class="py-2.5 text-right">
+                        <button onclick="removeItem('${item.id}')" class="text-slate-300 hover:text-rose-600 transition">
+                            <i data-lucide="trash-2" class="w-4 h-4"></i>
+                        </button>
+                    </td>
+                </tr>
+            `).join('');
+
+            lucide.createIcons();
+        }
+
+        // --- FEE CONTROLS ---
+        function toggleFeeMode(type) {
+            feeTypes[type] = feeTypes[type] === 'percent' ? 'fixed' : 'percent';
+            document.getElementById(`${type}-type-btn`).innerText = feeTypes[type] === 'percent' ? '%' : 'Rp';
+            calculateBill();
+        }
+
+        // --- CALCULATIONS ---
+        function calculateBill() {
+            const subtotal = items.reduce((acc, item) => acc + (item.qty * item.price), 0);
+
+            // Fetch Inputs
+            const serviceVal = parseFloat(document.getElementById('service-input').value) || 0;
+            const taxVal = parseFloat(document.getElementById('tax-input').value) || 0;
+            const discountVal = parseFloat(document.getElementById('discount-input').value) || 0;
+
+            // Compute Global Totals
+            const totalService = feeTypes.service === 'percent' ? (subtotal * serviceVal / 100) : serviceVal;
+            const totalTax = feeTypes.tax === 'percent' ? (subtotal * taxVal / 100) : taxVal;
+            const totalDiscount = feeTypes.discount === 'percent' ? (subtotal * discountVal / 100) : discountVal;
+
+            const grandTotal = Math.max(0, subtotal + totalService + totalTax - totalDiscount);
+
+            // Update Summary Card
+            document.getElementById('summary-subtotal').innerText = `Rp ${subtotal.toLocaleString('id-ID')}`;
+            document.getElementById('summary-service').innerText = `Rp ${totalService.toLocaleString('id-ID')}`;
+            document.getElementById('summary-tax').innerText = `Rp ${totalTax.toLocaleString('id-ID')}`;
+            document.getElementById('summary-discount').innerText = `-Rp ${totalDiscount.toLocaleString('id-ID')}`;
+            document.getElementById('summary-grandtotal').innerText = `Rp ${grandTotal.toLocaleString('id-ID')}`;
+            
+            // Build Per-Person Calculations
+            const personTotals = {};
+            people.forEach(p => {
+                personTotals[p.id] = {
+                    person: p,
+                    subtotal: 0,
+                    assignedItems: []
+                };
+            });
+
+            // Split items among assigned people
+            items.forEach(item => {
+                const totalItemCost = item.qty * item.price;
+                if (item.assignedTo.length > 0) {
+                    const splitCost = totalItemCost / item.assignedTo.length;
+                    item.assignedTo.forEach(personId => {
+                        if (personTotals[personId]) {
+                            personTotals[personId].subtotal += splitCost;
+                            personTotals[personId].assignedItems.push({
+                                name: item.name,
+                                shareCost: splitCost,
+                                sharedWithCount: item.assignedTo.length
+                            });
+                        }
+                    });
+                }
+            });
+
+            // Calculate Proportional Fees and Final Amount for Each Person
+            const breakdownContainer = document.getElementById('breakdown-list');
+            
+            if (people.length === 0) {
+                breakdownContainer.innerHTML = `<div class="bg-white p-6 rounded-2xl text-center text-slate-400 text-sm border border-slate-200">Add participants above to generate individual shares.</div>`;
+                return;
+            }
+
+            breakdownContainer.innerHTML = people.map(p => {
+                const data = personTotals[p.id];
+                const pSubtotal = data.subtotal;
+                
+                // Proportional Split Ratio
+                const ratio = subtotal > 0 ? (pSubtotal / subtotal) : 0;
+                const pService = totalService * ratio;
+                const pTax = totalTax * ratio;
+                const pDiscount = totalDiscount * ratio;
+                const pTotal = Math.max(0, pSubtotal + pService + pTax - pDiscount);
+
+                return `
+                    <div class="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm hover:shadow-md transition">
+                        <div class="flex items-center justify-between border-b border-slate-100 pb-3 mb-3">
+                            <div class="flex items-center gap-2">
+                                <div class="w-3 h-3 rounded-full ${p.color.bg} ${p.color.border} border"></div>
+                                <h3 class="font-bold text-slate-900">${escapeHtml(p.name)}</h3>
+                            </div>
+                            <span class="text-xl font-extrabold text-indigo-600">Rp ${pTotal.toLocaleString('id-ID')}</span>
+                        </div>
+
+                        <!-- Itemized Breakdown -->
+                        <div class="space-y-1.5 text-xs text-slate-600 mb-3">
+                            ${data.assignedItems.map(i => `
+                                <div class="flex justify-between items-center">
+                                    <span class="truncate max-w-[180px]">${escapeHtml(i.name)} ${i.sharedWithCount > 1 ? `<span class="text-slate-400">(split 1/${i.sharedWithCount})</span>` : ''}</span>
+                                    <span class="font-medium">Rp ${i.shareCost.toLocaleString('id-ID')}</span>
+                                </div>
+                            `).join('')}
+                            ${data.assignedItems.length === 0 ? `<p class="text-slate-400 italic">No assigned items</p>` : ''}
+                        </div>
+
+                        <!-- Subtotal & Fees Breakdown -->
+                        <div class="border-t border-slate-100 pt-2 space-y-1 text-xs text-slate-400">
+                            <div class="flex justify-between"><span>Items Subtotal</span><span>Rp ${pSubtotal.toLocaleString('id-ID')}</span></div>
+                            ${pService > 0 ? `<div class="flex justify-between"><span>Service Fee Share</span><span>+Rp ${pService.toLocaleString('id-ID')}</span></div>` : ''}
+                            ${pTax > 0 ? `<div class="flex justify-between"><span>Tax Share</span><span>+Rp ${pTax.toLocaleString('id-ID')}</span></div>` : ''}
+                            ${pDiscount > 0 ? `<div class="flex justify-between text-emerald-600"><span>Discount Share</span><span>-Rp ${pDiscount.toLocaleString('id-ID')}</span></div>` : ''}
+                        </div>
+
+                        <!-- Copy Button -->
+                        <button onclick="copySinglePersonSummary('${escapeHtml(p.name)}', '${pTotal.toLocaleString('id-ID')}')" class="w-full mt-3 bg-slate-50 hover:bg-slate-100 text-slate-600 font-semibold text-xs py-1.5 rounded-lg transition border border-slate-200/60 flex items-center justify-center gap-1">
+                            <i data-lucide="copy" class="w-3 h-3"></i> Copy ${escapeHtml(p.name)}'s Share
+                        </button>
+                    </div>
+                `;
+            }).join('');
+
+            lucide.createIcons();
+        }
+
+        // --- OCR & FILE HANDLING ---
+        function setupDragAndDrop() {
+            const zone = document.getElementById('drop-zone');
+            
+            ['dragenter', 'dragover'].forEach(eventName => {
+                zone.addEventListener(eventName, (e) => { e.preventDefault(); zone.classList.add('border-indigo-500', 'bg-indigo-50/80'); }, false);
+            });
+
+            ['dragleave', 'drop'].forEach(eventName => {
+                zone.addEventListener(eventName, (e) => { e.preventDefault(); zone.classList.remove('border-indigo-500', 'bg-indigo-50/80'); }, false);
+            });
+
+            zone.addEventListener('drop', (e) => {
+                const dt = e.dataTransfer;
+                if (dt.files.length) handleImageFile(dt.files[0]);
+            });
+
+            zone.addEventListener('click', () => {
+                document.getElementById('receipt-input').click();
+            });
+        }
+
+        function handleImageUpload(e) {
+            if (e.target.files.length) handleImageFile(e.target.files[0]);
+        }
+
+        function handleImageFile(file) {
+            if (!file.type.startsWith('image/')) {
+                alert('Please upload a valid image file.');
+                return;
+            }
+
+            const loader = document.getElementById('ocr-loader');
+            const statusText = document.getElementById('ocr-status-text');
+            const progressNum = document.getElementById('ocr-progress-num');
+            const progressBar = document.getElementById('ocr-progress-bar');
+
+            loader.classList.remove('hidden');
+
+            Tesseract.recognize(
+                file,
+                'eng',
+                {
+                    logger: m => {
+                        if (m.status === 'recognizing text') {
+                            const pct = Math.round(m.progress * 100);
+                            statusText.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i> Extracting receipt items...`;
+                            progressNum.innerText = `${pct}%`;
+                            progressBar.style.width = `${pct}%`;
+                            lucide.createIcons();
+                        }
+                    }
+                }
+            ).then(({ data: { text } }) => {
+                loader.classList.add('hidden');
+                parseReceiptText(text);
+            }).catch(err => {
+                console.error(err);
+                alert('OCR Parsing failed. Please check image clarity or add items manually.');
+                loader.classList.add('hidden');
+            });
+        }
+
+        function parseReceiptText(text) {
+            console.log("Raw OCR Output:\n", text); // Useful for debugging in F12 console
+            const lines = text.split('\n');
+            const extractedItems = [];
+    
+            // Matches lines containing an item name followed by numbers (handles 15000, 15.000, 15,000, or Rp 15.000)
+            const priceRegex = /(?:Rp\.?\s*)?(\d{1,3}(?:[\.,]\d{3})*(?:[\.,]\d{2})?|\d+)\s*$/i;
+
+            // Common receipt header/footer terms to ignore
+            const filterWords = [
+                'total', 'subtotal', 'sub total', 'tax', 'ppn', 'pb1', 'service', 
+                'charge', 'balance', 'change', 'kembali', 'bayar', 'cash', 'tunai', 
+                'card', 'debit', 'credit', 'visa', 'mastercard', 'diskon', 'discount', 
+                'item', 'qty', 'receipt', 'bon', 'faktur', 'terima kasih', 'thank'
+            ];
+
+            lines.forEach(line => {
+                let cleanLine = line.trim();
+                if (!cleanLine) return;
+
+                // Find price at the end of the line
+                const match = cleanLine.match(priceRegex);
+                
+                if (match) {
+                    const rawPriceStr = match[1];
+                    // Get item name by removing matched price and trailing "Rp"
+                    let itemName = cleanLine.substring(0, match.index)
+                        .replace(/Rp\.?/gi, '')
+                        .replace(/[\*\=\-_]/g, '')
+                        .trim();
+
+                    // Clean price string: Convert '15.000' or '15,000' into standard integer (15000)
+                    let cleanPriceStr = rawPriceStr;
+                    if (cleanPriceStr.includes('.') && cleanPriceStr.includes(',')) {
+                        cleanPriceStr = cleanPriceStr.replace(/\./g, '').replace(',', '.');
+                    } else if (cleanPriceStr.includes('.')) {
+                        const parts = cleanPriceStr.split('.');
+                        if (parts[parts.length - 1].length === 3) {
+                            cleanPriceStr = cleanPriceStr.replace(/\./g, '');
+                        }
+                    } else if (cleanPriceStr.includes(',')) {
+                        const parts = cleanPriceStr.split(',');
+                        if (parts[parts.length - 1].length === 3) {
+                            cleanPriceStr = cleanPriceStr.replace(/,/g, '');
+                        } else {
+                            cleanPriceStr = cleanPriceStr.replace(',', '.');
+                        }
+                    }
+
+                    const price = parseFloat(cleanPriceStr);
+                    const lowerName = itemName.toLowerCase();
+
+                    // Ignore header/footer summary lines
+                    const isFilterWord = filterWords.some(word => lowerName.includes(word));
+
+                    if (!isFilterWord && itemName.length >= 2 && !isNaN(price) && price > 0) {
+                        extractedItems.push({
+                            id: generateId(),
+                            name: itemName,
+                            qty: 1,
+                            price: price,
+                            assignedTo: people.map(p => p.id)
+                        });
+                    }
+                }
+            });
+
+            if (extractedItems.length > 0) {
+                items = extractedItems;
+                renderItemsTable();
+                calculateBill();
+            } else {
+                alert('Could not automatically identify price lines. Please add items manually or check F12 Console to see raw scanned text.');
+            }
+        }
+
+        // --- UTILITIES & COPY ---
+        function copySinglePersonSummary(name, amountStr) {
+            const text = `Hey ${name}, your share of the bill is Rp ${amountStr}.`;
+            navigator.clipboard.writeText(text).then(() => {
+                alert(`Copied ${name}'s share to clipboard!`);
+            });
+        }
+
+        function copyFullSummary() {
+            const grandTotal = document.getElementById('summary-grandtotal').innerText;
+            let text = `🧾 Bill Breakdown\nGrand Total: ${grandTotal}\n-------------\n`;
+
+            people.forEach(p => {
+                const card = Array.from(document.querySelectorAll('#breakdown-list > div')).find(el => el.innerText.includes(p.name));
+                if (card) {
+                    const amount = card.querySelector('.text-xl').innerText;
+                    text += `${p.name}: ${amount}\n`;
+                }
+            });
+
+            navigator.clipboard.writeText(text).then(() => {
+                alert('Full bill summary copied to clipboard!');
+            });
+        }
+
+        function resetAllData() {
+            if (confirm('Are you sure you want to clear all participants and items?')) {
+                people = [];
+                items = [];
+                renderPeople();
+                renderItemsTable();
+                calculateBill();
+            }
+        }
+
+        function renderAll() {
+            renderPeople();
+            renderItemsTable();
+            calculateBill();
+        }
+
+        function escapeHtml(str) {
+            return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;");
+        }
+    </script>
+</body>
+</html>
